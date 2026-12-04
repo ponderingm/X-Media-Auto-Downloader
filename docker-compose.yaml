@@ -14,6 +14,7 @@ services:
       - TZ=Asia/Tokyo
       - DEBUG_DOWNLOAD_ROOT=${DOWNLOAD_ROOT}
       - DEBUG_MANAGER_PORT=${MANAGER_PORT:-9980}
+      - DISCORD_WEBHOOK_URL=${DISCORD_WEBHOOK_URL:-}
 
   manager:
     build: ./manager

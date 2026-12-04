@@ -319,6 +319,77 @@ searchBox.oninput = render; render();
 """
 
 
+def resolve_discord_webhook(config_dir: Path, cfg: dict) -> str:
+    env_url = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+    if env_url:
+        return env_url
+    secret_path = config_dir / "plugins" / cfg.get("discord_secret_filename", "dmm_auction_secret.json")
+    if secret_path.exists():
+        try:
+            data = json.loads(secret_path.read_text(encoding="utf-8"))
+            return str(data.get("discord_webhook_url", "")).strip()
+        except Exception as exc:
+            print(f"[dmm_auction] Failed to read {secret_path}: {exc}", file=sys.stderr)
+    return ""
+
+
+def build_discord_embeds(entries: list[dict], cfg: dict) -> list[dict]:
+    embeds = []
+    color = int(cfg.get("discord_embed_color", 16020150))
+    for entry in entries:
+        imgs = entry.get("images", [])
+        worn_cnt = sum(1 for im in imgs if im.get("shot_type") == "worn")
+        costume_cnt = sum(1 for im in imgs if im.get("shot_type") == "costume_only")
+        date_str = entry["tweets"][0]["date"][:10] if entry.get("tweets") else ""
+        preview_url = next(
+            (im.get("url", "") for im in imgs if im.get("source") == "dmm" and im.get("url")),
+            "",
+        )
+        embed: dict = {
+            "title": f"[{entry.get('costume_category', '衣装')}] {entry.get('dmm_title') or entry['aid']}",
+            "url": entry.get("auction_url", ""),
+            "color": color,
+            "fields": [
+                {"name": "出品ID", "value": str(entry["aid"]), "inline": True},
+                {"name": "投稿日", "value": date_str or "-", "inline": True},
+                {"name": "収集枚数", "value": f"着衣 {worn_cnt}枚 / 単体 {costume_cnt}枚", "inline": True},
+            ],
+        }
+        if preview_url:
+            embed["image"] = {"url": preview_url}
+        embeds.append(embed)
+    return embeds
+
+
+def send_discord_notifications(webhook_url: str, entries: list[dict], cfg: dict) -> None:
+    if not webhook_url or not entries:
+        return
+    chunk_size = int(cfg.get("discord_max_embeds_per_post", 10))
+    embeds = build_discord_embeds(entries, cfg)
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": cfg["user_agent"],
+    }
+    for i in range(0, len(embeds), chunk_size):
+        payload = {
+            "username": cfg.get("discord_username", "DMM Auction Watcher"),
+            "content": f"新着衣装オークションを {len(entries)} 件カタログへ追加しました。" if i == 0 else "",
+            "embeds": embeds[i : i + chunk_size],
+        }
+        req = urllib.request.Request(
+            webhook_url,
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                if resp.status >= 400:
+                    print(f"[dmm_auction] Discord webhook returned HTTP {resp.status}", file=sys.stderr)
+        except Exception as exc:
+            print(f"[dmm_auction] Failed to send Discord notification: {exc}", file=sys.stderr)
+
+
 def main() -> int:
     payload = json.loads(sys.stdin.read())
     cfg = load_config()
@@ -400,6 +471,7 @@ def main() -> int:
                 dmm_images_meta.append(
                     {
                         "path": str(dest),
+                        "url": img_url,
                         "source": "dmm",
                         "shot_type": "costume_only" if is_last_sub else "worn",
                         "pose": "flat_lay" if is_last_sub else ("front_bust" if is_main else "front_full"),
@@ -449,6 +521,8 @@ def main() -> int:
         generate_html(updated, out_dir, cfg["pose_labels"], cfg["shot_labels"]),
         encoding="utf-8",
     )
+    webhook_url = resolve_discord_webhook(Path(payload["config_dir"]), cfg)
+    send_discord_notifications(webhook_url, new_entries, cfg)
     print(f"[dmm_auction] Added {len(new_entries)} auction(s). Total: {len(updated)}")
     return 0
 

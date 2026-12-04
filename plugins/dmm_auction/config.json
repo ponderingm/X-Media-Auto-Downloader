@@ -1,6 +1,10 @@
 {
   "request_sleep_sec": 0.8,
   "max_retries": 3,
+  "discord_username": "DMM Auction Watcher",
+  "discord_embed_color": 16020150,
+  "discord_max_embeds_per_post": 10,
+  "discord_secret_filename": "dmm_auction_secret.json",
   "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   "ignored_thumb_pattern": "_(?:50x50|140x105|100x75|120x90)\\.",
   "min_image_width": 300,
