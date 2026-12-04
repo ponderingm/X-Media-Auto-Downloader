@@ -5,14 +5,16 @@ RUN apt-get update && \
     apt-get install -y ffmpeg cron && \
     rm -rf /var/lib/apt/lists/*
 
-# gallery-dl
-ARG GALLERY_DL_VERSION=1.32.1
-RUN pip install --no-cache-dir "gallery-dl==${GALLERY_DL_VERSION}"
+# gallery-dl (install latest to stay compatible with X/Twitter changes)
+RUN pip install --no-cache-dir --upgrade gallery-dl
 
-# スクリプト配置
+# スクリプト・プラグイン配置
+WORKDIR /app
 COPY download.sh /download.sh
 COPY entrypoint.sh /entrypoint.sh
 COPY crontab /etc/cron.d/downloader-cron
+COPY plugin_runner.py /app/plugin_runner.py
+COPY plugins /app/plugins
 
 # 権限設定 & Crontab登録
 RUN chmod +x /download.sh && \

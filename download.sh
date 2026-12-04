@@ -1,9 +1,13 @@
 #!/bin/bash
 
+# cron 実行時にも /usr/local/bin (gallery-dl 等) を確実に参照する
+export PATH="/usr/local/bin:$PATH"
+
 # 設定ファイルパス
 URL_LIST="/downloads/urls.txt"
 COOKIE_FILE="/config/cookies.txt"
 ARCHIVE_FILE="/config/archive.sqlite3"
+PLUGIN_RUNNER="/app/plugin_runner.py"
 
 # ログファイル設定
 LOG_FILE="/config/download.log"
@@ -43,7 +47,7 @@ if [ -f "$URL_LIST" ]; then
         # 空行・コメント行スキップ
         [[ -z "$url" ]] && continue
         [[ "$url" =~ ^#.*$ ]] && continue
-        
+
         # 整形
         url=$(echo "$url" | tr -d '\r' | xargs)
         log "Processing: $url"
@@ -58,14 +62,33 @@ if [ -f "$URL_LIST" ]; then
             DOWNLOAD_DIR="/downloads/_unknown"
             mkdir -p "$DOWNLOAD_DIR"
         fi
-        
+
+        # gallery-dl が cookies.txt を更新できない権限環境でも落ちないよう作業用コピーを使う
+        WORK_COOKIE="/tmp/cookies_work.txt"
+        if [ -f "$COOKIE_FILE" ]; then
+            cp "$COOKIE_FILE" "$WORK_COOKIE"
+            COOKIE_ARGS=(--cookies "$WORK_COOKIE")
+        else
+            COOKIE_ARGS=()
+        fi
+
         # 実行 (履歴管理あり)
-        # gallery-dlの出力もログに記録
-        "${GALLERY_DL_CMD[@]}" --cookies "$COOKIE_FILE" \
+        "${GALLERY_DL_CMD[@]}" "${COOKIE_ARGS[@]}" \
                                --directory "$DOWNLOAD_DIR" \
                                --download-archive "$ARCHIVE_FILE" \
                                "$url" 2>&1 | tee -a "$LOG_FILE"
-                   
+
+        # プラグインディスパッチャ（投稿本文の特定文字列に反応するプラグインを独立実行）
+        if [ -f "$PLUGIN_RUNNER" ]; then
+            python3 "$PLUGIN_RUNNER" \
+                --url "$url" \
+                --account "$account" \
+                --download-dir "$DOWNLOAD_DIR" \
+                --downloads-root "/downloads" \
+                --config-dir "/config" \
+                --cookies "$WORK_COOKIE" 2>&1 | tee -a "$LOG_FILE" || log "Warning: plugin_runner exited with non-zero status for $url"
+        fi
+
     done < "$URL_LIST"
 else
     log "Error: $URL_LIST not found."

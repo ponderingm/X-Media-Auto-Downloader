@@ -1,0 +1,12 @@
+{
+  "id": "dmm_auction",
+  "name": "DMM (FANZA) Auction Catalog Plugin",
+  "description": "Triggers when a post contains a DMM auction URL and collects worn/costume images into a browsable catalog.",
+  "enabled": true,
+  "entrypoint": "handler.py",
+  "output_subdir": "tanpopo_auction_catalog",
+  "triggers": {
+    "contains_all": ["dmm.co.jp/auction", "たんぽぽ"],
+    "regex": "https?://(?:www\\.)?dmm\\.co\\.jp/auction/-/detail/=/aid=\\d+/?"
+  }
+}
