@@ -14,6 +14,7 @@ COPY download.sh /download.sh
 COPY entrypoint.sh /entrypoint.sh
 COPY crontab /etc/cron.d/downloader-cron
 COPY plugin_runner.py /app/plugin_runner.py
+COPY notify_status.py /app/notify_status.py
 COPY plugins /app/plugins
 
 # 権限設定 & Crontab登録
